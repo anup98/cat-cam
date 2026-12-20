@@ -16,6 +16,7 @@
   #status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; background: #111c; pointer-events: none; }
   #status:empty { display: none; }
   dialog { max-width: 34rem; border: 1px solid #444; border-radius: 12px; }
+  #notes { padding: 0 1.25rem; }
   dialog h2 { font-size: 1.1rem; }
   dialog h3 { font-size: 1rem; margin-bottom: 0; }
 </style>
@@ -52,7 +53,7 @@ class CatCam extends VideoRTC {
       if (!this.ws || document.hidden || this.video.paused || Date.now() - this.progressAt < STALL_MS) return;
       status.textContent = 'Connection lost. Reconnecting…';
       this.ondisconnect();
-      // Reconnect only after the old connection's close and error events have fired: they would hit the new one.
+      // Clearing the video fires an error event that closes the current connection, so let it pass first.
       setTimeout(() => { if (!document.hidden) this.onconnect(); }, 1000);
     }, 1000);
   }
@@ -79,6 +80,8 @@ class CatCam extends VideoRTC {
   }
 
   onclose() {
+    // A dropped connection can report its close late, when a new one is already in use.
+    if (this.ws && this.ws.readyState !== WebSocket.CLOSED) return false;
     const reconnecting = super.onclose();
     if (reconnecting) status.textContent ||= 'Connection lost. Reconnecting…';
     return reconnecting;
