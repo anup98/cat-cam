@@ -1,3 +1,13 @@
+## 1.1.0 · 2026-12-19 · Travel mode
+
+### Features
+- The camera is off unless you turn on travel mode. You say when you are back home, and it turns itself off then.
+- A message stays on the TV for as long as someone is watching through the camera.
+- The page opens over Tailscale and on serverpc itself, no longer for everyone on the home network.
+
+### Under the hood
+- The program that can open the camera does not run at all outside travel mode.
+
 ## 1.0.0 · 2026-12-19 · Live view
 
 ### Features

@@ -14,7 +14,13 @@
   main { flex: 1; min-height: 0; position: relative; }
   cat-cam { display: block; height: 100%; }
   #status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; background: #111c; pointer-events: none; }
-  #status:empty { display: none; }
+  #status:empty, [hidden] { display: none !important; }
+  #travel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 8px 16px max(8px, env(safe-area-inset-bottom)); }
+  #travel button { border: 1px solid #666; border-radius: 8px; color: #eee; }
+  #travel input { min-height: 42px; padding: 0 8px; font: inherit; }
+  #travel p { margin: 0; }
+  #error { color: #ff9a8a; flex-basis: 100%; text-align: center; }
+  #error:empty { display: none; }
   dialog { max-width: 34rem; border: 1px solid #444; border-radius: 12px; }
   #notes { padding: 0 1.25rem; }
   dialog h2 { font-size: 1.1rem; }
@@ -28,8 +34,14 @@
 </header>
 <main>
   <cat-cam></cat-cam>
-  <p id="status" role="status">Connecting…</p>
+  <p id="status" role="status">Loading…</p>
 </main>
+<form id="travel" hidden>
+  <p id="until"></p>
+  <label id="back-label">Back home at <input id="back" type="datetime-local" required></label>
+  <button id="switch"></button>
+  <p id="error" role="alert"></p>
+</form>
 <dialog id="news" aria-label="What's new">
   <form method="dialog"><button>Close</button></form>
   <div id="notes"></div>
@@ -91,7 +103,35 @@ customElements.define('cat-cam', CatCam);
 const cam = document.querySelector('cat-cam');
 cam.mode = 'mse';
 cam.media = 'video';
-cam.src = '/ws';
+
+// Travel mode: the camera can run only until the chosen moment (server.mjs enforces it).
+const getUntil = async () => {
+  const res = await fetch('travel');
+  if (!res.ok) throw new Error(`travel: ${res.status}`);
+  return (await res.json()).until;
+};
+const until = await getUntil();
+document.getElementById('travel').hidden = false;
+document.getElementById('switch').textContent = until ? 'Turn off' : 'Turn on';
+document.getElementById('back-label').hidden = Boolean(until);
+document.getElementById('back').disabled = Boolean(until);
+if (until) {
+  const end = new Date(until).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  document.getElementById('until').textContent = `Travel mode on until ${end}`;
+  status.textContent = 'Connecting…';
+  cam.src = '/ws';
+} else {
+  status.textContent = 'The camera is off. Turn it on when you travel.';
+}
+document.getElementById('travel').onsubmit = async event => {
+  event.preventDefault();
+  const value = until ? null : new Date(document.getElementById('back').value).toISOString();
+  const res = await fetch('travel', { method: 'POST', body: JSON.stringify({ until: value }) });
+  if (res.ok) location.reload();
+  else document.getElementById('error').textContent = (await res.json()).error;
+};
+// Switched on another device, or the time ran out.
+setInterval(async () => { if (!document.hidden && await getUntil() !== until) location.reload(); }, 10000);
 
 const response = await fetch('CHANGELOG.md');
 if (!response.ok) throw new Error(`CHANGELOG.md: ${response.status}`);
