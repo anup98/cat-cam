@@ -52,7 +52,8 @@ class CatCam extends VideoRTC {
       if (!this.ws || document.hidden || this.video.paused || Date.now() - this.progressAt < STALL_MS) return;
       status.textContent = 'Connection lost. Reconnecting…';
       this.ondisconnect();
-      this.onconnect();
+      // Reconnect only after the old connection's close and error events have fired: they would hit the new one.
+      setTimeout(() => { if (!document.hidden) this.onconnect(); }, 1000);
     }, 1000);
   }
 
