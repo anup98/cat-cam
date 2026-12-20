@@ -1,3 +1,11 @@
+## 1.2.0 · 2026-12-19 · Watch only from outside
+
+### Features
+- Travel mode can be changed only on serverpc itself, at http://localhost:1984. Every other device can watch while it is on, and nothing else.
+
+### Under the hood
+- The web server refuses changes from other devices, and refuses page names it does not know.
+
 ## 1.1.0 · 2026-12-19 · Travel mode
 
 ### Features

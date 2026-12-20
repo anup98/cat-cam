@@ -111,7 +111,10 @@ const getUntil = async () => {
   return (await res.json()).until;
 };
 const until = await getUntil();
-document.getElementById('travel').hidden = false;
+// Caddy refuses changes from anywhere but serverpc itself, so other devices get no controls.
+const isAdmin = location.hostname === 'localhost';
+document.getElementById('travel').hidden = !isAdmin && !until;
+document.getElementById('switch').hidden = !isAdmin;
 document.getElementById('switch').textContent = until ? 'Turn off' : 'Turn on';
 document.getElementById('back-label').hidden = Boolean(until);
 document.getElementById('back').disabled = Boolean(until);
@@ -121,7 +124,7 @@ if (until) {
   status.textContent = 'Connecting…';
   cam.src = '/ws';
 } else {
-  status.textContent = 'The camera is off. Turn it on when you travel.';
+  status.textContent = isAdmin ? 'The camera is off. Turn it on when you travel.' : 'The camera is off. It can only be turned on at serverpc.';
 }
 document.getElementById('travel').onsubmit = async event => {
   event.preventDefault();

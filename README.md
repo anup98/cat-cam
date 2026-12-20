@@ -1,7 +1,7 @@
 # cat-cam
 
 One web page that shows a USB webcam live: <http://serverpc:1984>, over Tailscale or on serverpc itself. No sound, no recording, no login.
-Off unless travel mode is on.
+Off unless travel mode is on, which only serverpc itself can change (<http://localhost:1984>).
 
 | Piece | Where |
 |---|---|
