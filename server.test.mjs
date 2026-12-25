@@ -27,7 +27,7 @@ const waitFor = async (check, what) => {
 };
 const start = async () => {
   const child = spawn(process.execPath, [new globalThis.URL('server.mjs', import.meta.url).pathname], {
-    stdio: 'inherit', env: { ...process.env, GO2RTC: fake, GO2RTC_CONFIG: 'x', STATE_FILE: stateFile, PORT: '21986' },
+    stdio: 'inherit', env: { ...process.env, GO2RTC: fake, GO2RTC_CONFIG: 'x', FFMPEG: '/nonexistent', CLIPS_DIR: join(dir, 'clips'), STATE_FILE: stateFile, PORT: '21986' },
   });
   await waitFor(() => fetch(URL).then(() => true, () => false), 'server did not start');
   return child;

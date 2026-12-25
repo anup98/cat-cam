@@ -6,13 +6,38 @@
 <title>Cat cam</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐈</text></svg>">
 <style>
-  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; }
-  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #111; color: #eee; }
+  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  /* fixed: iPhones can keep the old height or scroll position after turning, which cuts off the picture. */
+  body { margin: 0; position: fixed; inset: 0; display: flex; flex-direction: column; background: #111; color: #eee; }
   header { display: flex; justify-content: space-between; align-items: center; padding: 4px 16px; padding-top: max(4px, env(safe-area-inset-top)); }
   h1 { font-size: 1.1rem; margin: 0; }
   button { min-height: 44px; padding: 0 12px; background: none; border: 0; color: #bbb; font: inherit; cursor: pointer; }
-  main { flex: 1; min-height: 0; position: relative; }
-  cat-cam { display: block; height: 100%; }
+  main { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+  cat-cam { position: absolute; inset: 0; }
+  cat-cam video { object-fit: contain; }
+  #rec { position: absolute; top: 8px; left: 8px; margin: 0; padding: 2px 10px; border-radius: 99px; background: #000a; color: #ff9a8a; font-size: .9rem; pointer-events: none; }
+  #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px; }
+  #controls button, #clip-list button { border: 1px solid #666; border-radius: 8px; color: #eee; }
+  #controls button[aria-pressed=true] { background: #b3261e; border-color: #b3261e; color: #fff; }
+  #motion[aria-pressed=true] { background: #1b6e3c !important; border-color: #1b6e3c !important; }
+  #talk { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #message { flex-basis: 100%; margin: 0; text-align: center; color: #ff9a8a; }
+  #message:empty { display: none; }
+  #message a { color: #9ecbff; }
+  #clip { width: 100%; max-height: 50dvh; background: #000; }
+  #clip-list { list-style: none; margin: 0; padding: 0; }
+  #clip-list li { display: flex; gap: 8px; margin: 8px 0; }
+  #clip-list li button:first-child { flex: 1; text-align: left; }
+  /* A phone on its side: the picture gets the full height, the buttons go next to it. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    body { display: grid; grid-template: auto auto 1fr / 1fr auto; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    main { grid-area: 1 / 1 / -1 / 2; }
+    header { grid-area: 1 / 2; padding: 0 12px; }
+    #controls { grid-area: 2 / 2; flex-direction: column; flex-wrap: nowrap; padding: 0 12px; max-width: 11rem; }
+    #controls button { min-height: 40px; }
+    #message { flex-basis: auto; font-size: .85rem; }
+    #travel { grid-area: 3 / 2; align-content: start; max-width: 11rem; font-size: .85rem; padding: 8px 12px; }
+  }
   #status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; background: #111c; pointer-events: none; }
   #status:empty, [hidden] { display: none !important; }
   #travel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 8px 16px max(8px, env(safe-area-inset-bottom)); }
@@ -35,7 +60,15 @@
 <main>
   <cat-cam></cat-cam>
   <p id="status" role="status">Loading…</p>
+  <p id="rec" hidden></p>
 </main>
+<div id="controls" hidden>
+  <button id="record" aria-pressed="false">Record</button>
+  <button id="motion" aria-pressed="false" title="Record 5 minutes when something moves. Keeps the camera on.">Motion: off</button>
+  <button id="talk" aria-pressed="false" title="Hold to talk, or tap to keep the microphone on">Talk</button>
+  <button id="clips" aria-haspopup="dialog">Recordings</button>
+  <p id="message" role="alert"></p>
+</div>
 <form id="travel" hidden>
   <p id="until"></p>
   <label id="back-label">Back home at <input id="back" type="datetime-local" required></label>
@@ -46,10 +79,18 @@
   <form method="dialog"><button>Close</button></form>
   <div id="notes"></div>
 </dialog>
+<dialog id="clips-dialog" aria-label="Recordings">
+  <form method="dialog"><button>Close</button></form>
+  <video id="clip" controls playsinline hidden></video>
+  <p id="no-clips">No recordings yet.</p>
+  <ul id="clip-list"></ul>
+</dialog>
 <script type="module">
+import { startControls } from './controls.js';
 import { VideoRTC } from './video-rtc.js'; // go2rtc's player, copied in by the NixOS module
 
 const STALL_MS = 10000;
+const isTouch = matchMedia('(pointer: coarse)').matches;
 const status = document.getElementById('status');
 
 class CatCam extends VideoRTC {
@@ -60,6 +101,7 @@ class CatCam extends VideoRTC {
       this.progressAt = Date.now();
       if (this.ws) status.textContent = '';
     });
+    if (isTouch) this.keepInPage();
     // A phone that changes networks keeps a dead socket open, which would leave a frozen picture that looks live.
     setInterval(() => {
       if (!this.ws || document.hidden || this.video.paused || Date.now() - this.progressAt < STALL_MS) return;
@@ -67,6 +109,22 @@ class CatCam extends VideoRTC {
       this.ondisconnect();
       // Clearing the video fires an error event that closes the current connection, so let it pass first.
       setTimeout(() => { if (!document.hidden) this.onconnect(); }, 1000);
+    }, 1000);
+  }
+
+  // After the iPhone's own full screen, the picture keeps its sideways size (cut off, zoomed in) and is paused.
+  // Without the browser's buttons that full screen cannot open; holding the phone sideways fills the height instead.
+  keepInPage() {
+    this.video.controls = false;
+    this.video.addEventListener('click', () => this.play());
+    matchMedia('(orientation: portrait)').addEventListener('change', () => {
+      this.video.style.display = 'none';
+      this.video.getBoundingClientRect(); // makes the browser lay out the picture again at the new size
+      this.video.style.display = 'block';
+      this.play();
+    });
+    setInterval(() => {
+      if (this.ws && !document.hidden && this.video.paused && this.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) status.textContent = 'Tap the picture to play.';
     }, 1000);
   }
 
@@ -123,6 +181,7 @@ if (until) {
   document.getElementById('until').textContent = `Travel mode on until ${end}`;
   status.textContent = 'Connecting…';
   cam.src = '/ws';
+  await startControls();
 } else {
   status.textContent = isAdmin ? 'The camera is off. Turn it on when you travel.' : 'The camera is off. It can only be turned on at serverpc.';
 }

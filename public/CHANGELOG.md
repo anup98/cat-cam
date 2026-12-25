@@ -1,3 +1,19 @@
+## 1.3.0 · 2026-12-25 · Record and motion
+
+### Features
+- Record: start and stop a recording from the page, also from your phone.
+- Motion: when it is on, movement starts a 5 minute recording, including the 10 seconds before. The camera stays on for this.
+- Recordings: a list to play them back. They are deleted after 30 days, or earlier when they take more than 20 GB. Deleting by hand works only on serverpc.
+- On a phone held sideways the picture uses the full height, with the buttons next to it.
+
+### Bug fixes
+- The picture is no longer cut off, zoomed in and paused after you turn the phone. For this, phones no longer show the browser's own video buttons (full screen, back 10 seconds): turn the phone sideways for a big picture.
+
+### Under the hood
+- Recordings copy the live video as it is, so they cost little extra computing power.
+- Everything new works only in travel mode.
+- Talking through the speakers is built, but not switched on yet: it needs a secure (https) address for the page.
+
 ## 1.2.0 · 2026-12-19 · Watch only from outside
 
 ### Features
