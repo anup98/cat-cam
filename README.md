@@ -15,4 +15,4 @@ itself opens any source address a visitor sends.
 
 Test: `node --test` in this folder.
 
-Deploy: commit here, then in `/data/server-admin/workspace/nixos-config` run `nix flake update cat-cam` and rebuild.
+Deploy: commit here, then in `/vault/projects/server-admin/workspace/nixos-config` run `nix flake update cat-cam` and rebuild.
