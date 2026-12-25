@@ -77,9 +77,11 @@ test('old clips and clips over the limit are deleted, other files are left alone
   make(still, 'clean', { keepBytes: 250 });
   assert.deepEqual(recorder.list().map(({ name }) => name), names.slice(0, 2));
   utimesSync(recorder.path(names[1]), 0, 0);
+  for (const name of names.slice(0, 2)) writeFileSync(recorder.path(`${name}.jpg`), '');
   make(still, 'clean');
   assert.deepEqual(recorder.list().map(({ name }) => name), names.slice(0, 1));
   assert.ok(existsSync(recorder.path('other.mp4')));
+  assert.deepEqual(names.slice(0, 2).map(name => existsSync(recorder.path(`${name}.jpg`))), [true, false], 'the picture goes with its clip');
 });
 
 test('the server: only in travel mode, plays parts of a clip, passes sound on', async t => {
@@ -123,7 +125,16 @@ test('the server: only in travel mode, plays parts of a clip, passes sound on', 
   }
   assert.equal((await fetch(url, { headers: { Range: `bytes=${whole.length}-` } })).status, 416);
   for (const bad of ['..%2funtil.json', 'buffer', 'x.mp4']) assert.equal((await fetch(`${BASE}/recordings/${bad}`)).status, 404);
+  assert.equal((await (await fetch(`${BASE}/camera`)).json()).lastSaved, clips[0].name);
+  for (const picture of await Promise.all([fetch(`${url}.jpg`), fetch(`${url}.jpg`)])) {
+    assert.equal(picture.status, 200);
+    assert.deepEqual([...Buffer.from(await picture.arrayBuffer()).subarray(0, 2)], [0xff, 0xd8], 'a JPEG');
+  }
+  assert.equal((await fetch(`${BASE}/recordings`).then(res => res.json())).length, 1, 'the picture is not in the list');
+  assert.equal((await fetch(`${url}.jpg`, { method: 'DELETE' })).status, 404);
   assert.equal((await fetch(url, { method: 'DELETE' })).status, 200);
+  assert.equal((await fetch(`${url}.jpg`)).status, 404);
+  assert.deepEqual(readdirSync(join(dir, 'served')), ['buffer'], 'clip and picture are gone');
   assert.equal((await fetch(url)).status, 404);
 
   assert.equal((await post('/talk', Buffer.alloc(10))).status, 502, 'says so when the speakers are not there');

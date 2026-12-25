@@ -21,12 +21,14 @@
 // Endpoints:
 //   GET    /travel             {"until": "2026-12-24T18:00:00.000Z"} or {"until": null}
 //   POST   /travel             {"until": "<ISO time>" or null}    turns travel mode on until then, or off
-//   GET    /camera             {"motion": true, "recording": {"manual": "<ISO start>"}, "talkUrl": "https://..." or null}
+//   GET    /camera             {"motion": true, "recording": {"manual": "<ISO start>"}, "lastSaved": "...mp4" or null,
+//                              "talkUrl": "https://..." or null, "motionSeconds": 300, "keepDays": 30}
 //   POST   /motion             {"on": true}    looks for motion and records it
 //   POST   /record             {"on": true}    starts or stops a recording
 //   POST   /talk               raw sound for the speakers, see talk.mjs
 //   GET    /recordings         [{"name": "...mp4", "bytes": 123}], newest first
 //   GET    /recordings/<name>  the video
+//   GET    /recordings/<name>.jpg  a still picture from it
 //   DELETE /recordings/<name>  deletes it
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -143,10 +145,10 @@ async function talk(req) {
   return {};
 }
 
-/** Sends a clip. iPhones play video only from a server that can send a part of the file. */
-function sendClip(req, res, path) {
+/** Sends a clip or its picture. iPhones play video only from a server that can send a part of the file. */
+function sendFile(req, res, path, type, cache) {
   const { size } = statSync(path);
-  const headers = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': cache };
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
   let start = 0, end = size - 1;
   if (range && (range[1] || range[2])) {
@@ -164,7 +166,9 @@ function sendClip(req, res, path) {
 const routes = {
   'GET /travel': () => ({ until }),
   'POST /travel': setTravel,
-  'GET /camera': () => ({ ...recorder.state(), talkUrl: TALK_URL }),
+  'GET /camera': () => ({
+    ...recorder.state(), talkUrl: TALK_URL, motionSeconds: Number(MOTION_SECONDS), keepDays: Number(KEEP_DAYS),
+  }),
   'POST /motion': async req => {
     save({ motion: await readSwitch(req) });
     recorder.watchMotion(motion);
@@ -185,10 +189,13 @@ async function handle(req, res) {
   if (route) return reply(res, 200, await route(req));
 
   if (req.url.startsWith('/recordings/')) {
-    const name = req.url.slice('/recordings/'.length);
+    const file = req.url.slice('/recordings/'.length);
+    const name = file.replace(/\.jpg$/, '');
     if (!CLIP_NAME.test(name) || !existsSync(recorder.path(name))) throw new Refused(404, 'No such recording');
-    if (req.method === 'GET' || req.method === 'HEAD') return sendClip(req, res, recorder.path(name));
-    if (req.method === 'DELETE') { recorder.remove(name); return reply(res, 200, {}); }
+    const isRead = req.method === 'GET' || req.method === 'HEAD';
+    if (isRead && file !== name) return sendFile(req, res, await recorder.picture(name), 'image/jpeg', 'private, max-age=604800');
+    if (isRead) return sendFile(req, res, recorder.path(name), 'video/mp4', 'no-store');
+    if (req.method === 'DELETE' && file === name) { recorder.remove(name); return reply(res, 200, {}); }
   }
   throw Object.keys(routes).some(key => key.endsWith(` ${req.url}`))
     ? new Refused(405, 'Wrong method') : new Refused(404, 'Not found');

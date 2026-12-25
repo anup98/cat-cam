@@ -3,211 +3,145 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1722">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cat cam">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Cat cam</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐈</text></svg>">
-<style>
-  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-  /* fixed: iPhones can keep the old height or scroll position after turning, which cuts off the picture. */
-  body { margin: 0; position: fixed; inset: 0; display: flex; flex-direction: column; background: #111; color: #eee; }
-  header { display: flex; justify-content: space-between; align-items: center; padding: 4px 16px; padding-top: max(4px, env(safe-area-inset-top)); }
-  h1 { font-size: 1.1rem; margin: 0; }
-  button { min-height: 44px; padding: 0 12px; background: none; border: 0; color: #bbb; font: inherit; cursor: pointer; }
-  main { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
-  cat-cam { position: absolute; inset: 0; }
-  cat-cam video { object-fit: contain; }
-  #rec { position: absolute; top: 8px; left: 8px; margin: 0; padding: 2px 10px; border-radius: 99px; background: #000a; color: #ff9a8a; font-size: .9rem; pointer-events: none; }
-  #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 16px; }
-  #controls button, #clip-list button { border: 1px solid #666; border-radius: 8px; color: #eee; }
-  #controls button[aria-pressed=true] { background: #b3261e; border-color: #b3261e; color: #fff; }
-  #motion[aria-pressed=true] { background: #1b6e3c !important; border-color: #1b6e3c !important; }
-  #talk { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  #message { flex-basis: 100%; margin: 0; text-align: center; color: #ff9a8a; }
-  #message:empty { display: none; }
-  #message a { color: #9ecbff; }
-  #clip { width: 100%; max-height: 50dvh; background: #000; }
-  #clip-list { list-style: none; margin: 0; padding: 0; }
-  #clip-list li { display: flex; gap: 8px; margin: 8px 0; }
-  #clip-list li button:first-child { flex: 1; text-align: left; }
-  /* A phone on its side: the picture gets the full height, the buttons go next to it. */
-  @media (orientation: landscape) and (max-height: 500px) {
-    body { display: grid; grid-template: auto auto 1fr / 1fr auto; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-    main { grid-area: 1 / 1 / -1 / 2; }
-    header { grid-area: 1 / 2; padding: 0 12px; }
-    #controls { grid-area: 2 / 2; flex-direction: column; flex-wrap: nowrap; padding: 0 12px; max-width: 11rem; }
-    #controls button { min-height: 40px; }
-    #message { flex-basis: auto; font-size: .85rem; }
-    #travel { grid-area: 3 / 2; align-content: start; max-width: 11rem; font-size: .85rem; padding: 8px 12px; }
-  }
-  #status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; background: #111c; pointer-events: none; }
-  #status:empty, [hidden] { display: none !important; }
-  #travel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 8px 16px max(8px, env(safe-area-inset-bottom)); }
-  #travel button { border: 1px solid #666; border-radius: 8px; color: #eee; }
-  #travel input { min-height: 42px; padding: 0 8px; font: inherit; }
-  #travel p { margin: 0; }
-  #error { color: #ff9a8a; flex-basis: 100%; text-align: center; }
-  #error:empty { display: none; }
-  dialog { max-width: 34rem; border: 1px solid #444; border-radius: 12px; }
-  #notes { padding: 0 1.25rem; }
-  dialog h2 { font-size: 1.1rem; }
-  dialog h3 { font-size: 1rem; margin-bottom: 0; }
-</style>
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Cat cam</h1>
-  <button id="version" aria-haspopup="dialog" aria-label="What's new"></button>
-</header>
-<main>
-  <cat-cam></cat-cam>
-  <p id="status" role="status">Loading…</p>
-  <p id="rec" hidden></p>
-</main>
-<div id="controls" hidden>
-  <button id="record" aria-pressed="false">Record</button>
-  <button id="motion" aria-pressed="false" title="Record 5 minutes when something moves. Keeps the camera on.">Motion: off</button>
-  <button id="talk" aria-pressed="false" title="Hold to talk, or tap to keep the microphone on">Talk</button>
-  <button id="clips" aria-haspopup="dialog">Recordings</button>
-  <p id="message" role="alert"></p>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <g id="i-photo"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.4-2h5.6l1.4 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/></g>
+    <path id="i-full" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+    <path id="i-exit" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>
+    <g id="i-mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></g>
+    <g id="i-bright"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></g>
+    <path id="i-close" d="M6 6l12 12M18 6 6 18"/>
+    <path id="i-prev" d="M14.5 5.5 8 12l6.5 6.5"/>
+    <path id="i-next" d="M9.5 5.5 16 12l-6.5 6.5"/>
+    <path id="i-save" d="M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14"/>
+    <path id="i-delete" d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7"/>
+    <g id="cat-asleep">
+      <path fill="var(--fur)" d="M22 74c0-24 20-41 48-41 32 0 52 17 52 38 0 13-10 19-26 19H42c-13 0-20-6-20-16z"/>
+      <path fill="none" stroke="var(--fur-light)" stroke-width="9" stroke-linecap="round" d="M118 74c0 11-12 12-26 11H62"/>
+      <path fill="var(--fur-light)" d="M20 47l3-17 12 8c4-1 9-1 13 0l12-8 3 17c3 4 4 8 4 12 0 13-11 20-25 20s-25-7-25-20c0-4 1-8 3-12z"/>
+      <path fill="none" stroke="var(--ground)" stroke-width="2.5" stroke-linecap="round" d="M27 57c2 3 7 3 9 0M48 57c2 3 7 3 9 0M39.5 65l2.5 2 2.5-2"/>
+    </g>
+  </defs>
+</svg>
+
+<div id="app" class="app">
+  <header class="top">
+    <h1>Cat cam</h1>
+    <button id="version" class="quiet" aria-haspopup="dialog" aria-label="What's new"></button>
+  </header>
+
+  <main id="stage" class="stage">
+    <cat-cam></cat-cam>
+    <div id="off" class="off" hidden>
+      <svg viewBox="14 20 116 76" aria-hidden="true"><use href="#cat-asleep"/></svg>
+      <h2>The camera is off</h2>
+      <p id="off-text"></p>
+    </div>
+    <p id="status" class="status" role="status">Loading…</p>
+    <div class="pills">
+      <p id="live" class="pill" data-state="connecting" hidden><i></i><span>Connecting</span></p>
+      <p id="rec" class="pill rec" hidden><i></i><span></span></p>
+    </div>
+    <div id="view-tools" class="view-tools" hidden>
+      <button id="bright" class="chip" aria-pressed="false" aria-label="Brighten a dark picture" aria-keyshortcuts="b" title="Brighten a dark picture (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bright"/></svg></button>
+      <button id="zoom" class="chip" aria-keyshortcuts="z" title="Zoom (Z). Arrow keys move the picture.">1×</button>
+    </div>
+    <div id="flash" class="flash"></div>
+  </main>
+
+  <div id="dock" class="dock" role="group" aria-label="Camera buttons" hidden>
+    <button id="photo" class="tool" aria-keyshortcuts="p" title="Photo (P)"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-photo"/></svg></span>Photo</button>
+    <button id="record" class="tool shutter" aria-pressed="false" aria-keyshortcuts="r" title="Record (R)"><span><i></i></span><b>Record</b></button>
+    <button id="talk" class="tool" aria-pressed="false" title="Hold to talk, or tap to keep the microphone on" hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span><b>Talk</b></button>
+    <button id="full" class="tool" aria-keyshortcuts="f" title="Full view (F)"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-full"/></svg></span><b>Full view</b></button>
+  </div>
+
+  <div class="panel">
+    <section id="watch" class="watch" data-state="off" hidden>
+      <svg class="eyes" viewBox="0 0 124 52" aria-hidden="true">
+        <g>
+          <g class="open"><path class="iris" d="M5 29C11 8 42 1 57 23 48 48 14 50 5 29z"/><ellipse class="pupil" cx="32" cy="26" rx="13" ry="16"/><circle class="glint" cx="39" cy="17" r="3"/></g>
+          <path class="lid" d="M6 27c11 11 38 12 50 0"/>
+        </g>
+        <g transform="translate(124) scale(-1 1)">
+          <g class="open"><path class="iris" d="M5 29C11 8 42 1 57 23 48 48 14 50 5 29z"/><ellipse class="pupil" cx="32" cy="26" rx="13" ry="16"/><circle class="glint" cx="39" cy="17" r="3"/></g>
+          <path class="lid" d="M6 27c11 11 38 12 50 0"/>
+        </g>
+      </svg>
+      <div>
+        <h2 id="watch-title">Motion watch</h2>
+        <p id="watch-text"></p>
+      </div>
+      <button id="motion" class="switch" role="switch" aria-checked="false" aria-labelledby="watch-title" aria-describedby="watch-text" aria-keyshortcuts="m" title="Motion watch (M)"><i></i></button>
+      <div id="day" class="day" role="img" hidden><div id="day-marks"></div><p><span>24 hours ago</span><span>Now</span></p></div>
+    </section>
+
+    <section class="clips" aria-labelledby="clips-title">
+      <div class="clips-head">
+        <h2 id="clips-title">Recordings</h2>
+        <p id="clips-total"></p>
+      </div>
+      <div id="filter" class="filter" role="group" aria-label="Show" hidden>
+        <button data-show="all" aria-pressed="true">All</button>
+        <button data-show="motion" aria-pressed="false">Motion</button>
+        <button data-show="manual" aria-pressed="false">By hand</button>
+      </div>
+      <div id="clip-list"></div>
+      <div id="no-clips" class="empty" hidden>
+        <svg viewBox="14 20 116 76" aria-hidden="true"><use href="#cat-asleep"/></svg>
+        <p>Nothing recorded yet. Press Record, or turn on Motion watch to catch the cat on the move.</p>
+      </div>
+      <p id="clips-note" class="note"></p>
+    </section>
+
+    <form id="travel" class="travel" hidden>
+      <h2>Travel mode</h2>
+      <p id="until"></p>
+      <label id="back-label">Back home at <input id="back" type="datetime-local" required></label>
+      <button id="switch" class="button"></button>
+      <p id="error" class="error" role="alert"></p>
+    </form>
+  </div>
+  <p id="toast" class="toast" role="status"></p>
 </div>
-<form id="travel" hidden>
-  <p id="until"></p>
-  <label id="back-label">Back home at <input id="back" type="datetime-local" required></label>
-  <button id="switch"></button>
-  <p id="error" role="alert"></p>
-</form>
-<dialog id="news" aria-label="What's new">
-  <form method="dialog"><button>Close</button></form>
-  <div id="notes"></div>
+
+<dialog id="news" class="sheet" aria-label="What's new">
+  <form method="dialog" class="sheet-top"><h2>What's new</h2><button class="round" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></form>
+  <div id="notes" class="sheet-body notes"></div>
 </dialog>
-<dialog id="clips-dialog" aria-label="Recordings">
-  <form method="dialog"><button>Close</button></form>
-  <video id="clip" controls playsinline hidden></video>
-  <p id="no-clips">No recordings yet.</p>
-  <ul id="clip-list"></ul>
+
+<dialog id="photo-sheet" class="sheet" aria-label="Photo">
+  <form method="dialog" class="sheet-top"><h2>Photo</h2><button class="round" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></form>
+  <div class="sheet-body">
+    <img id="photo-image" alt="Photo from the cat cam">
+    <div class="actions"><a id="photo-save" class="button main"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-save"/></svg>Save photo</a></div>
+    <p class="note touch-only">To put it in Photos, hold your finger on the picture and choose Save to Photos.</p>
+  </div>
 </dialog>
-<script type="module">
-import { startControls } from './controls.js';
-import { VideoRTC } from './video-rtc.js'; // go2rtc's player, copied in by the NixOS module
 
-const STALL_MS = 10000;
-const isTouch = matchMedia('(pointer: coarse)').matches;
-const status = document.getElementById('status');
-
-class CatCam extends VideoRTC {
-  oninit() {
-    super.oninit();
-    this.progressAt = Date.now();
-    this.video.addEventListener('timeupdate', () => {
-      this.progressAt = Date.now();
-      if (this.ws) status.textContent = '';
-    });
-    if (isTouch) this.keepInPage();
-    // A phone that changes networks keeps a dead socket open, which would leave a frozen picture that looks live.
-    setInterval(() => {
-      if (!this.ws || document.hidden || this.video.paused || Date.now() - this.progressAt < STALL_MS) return;
-      status.textContent = 'Connection lost. Reconnecting…';
-      this.ondisconnect();
-      // Clearing the video fires an error event that closes the current connection, so let it pass first.
-      setTimeout(() => { if (!document.hidden) this.onconnect(); }, 1000);
-    }, 1000);
-  }
-
-  // After the iPhone's own full screen, the picture keeps its sideways size (cut off, zoomed in) and is paused.
-  // Without the browser's buttons that full screen cannot open; holding the phone sideways fills the height instead.
-  keepInPage() {
-    this.video.controls = false;
-    this.video.addEventListener('click', () => this.play());
-    matchMedia('(orientation: portrait)').addEventListener('change', () => {
-      this.video.style.display = 'none';
-      this.video.getBoundingClientRect(); // makes the browser lay out the picture again at the new size
-      this.video.style.display = 'block';
-      this.play();
-    });
-    setInterval(() => {
-      if (this.ws && !document.hidden && this.video.paused && this.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) status.textContent = 'Tap the picture to play.';
-    }, 1000);
-  }
-
-  onconnect() {
-    const started = super.onconnect();
-    if (started) {
-      this.progressAt = Date.now();
-      status.textContent ||= 'Connecting…';
-    }
-    return started;
-  }
-
-  onopen() {
-    const modes = super.onopen();
-    if (!modes.length) status.textContent = 'This browser cannot play the stream. iPhone needs iOS 17.1 or newer.';
-    this.onmessage.error = msg => {
-      if (msg.type !== 'error') return;
-      console.error(msg.value);
-      status.textContent = 'No picture from the camera. Is it plugged into serverpc? Trying again…';
-      this.ws.close(); // the player reconnects after a close
-    };
-    return modes;
-  }
-
-  onclose() {
-    // A dropped connection can report its close late, when a new one is already in use.
-    if (this.ws && this.ws.readyState !== WebSocket.CLOSED) return false;
-    const reconnecting = super.onclose();
-    if (reconnecting) status.textContent ||= 'Connection lost. Reconnecting…';
-    return reconnecting;
-  }
-}
-customElements.define('cat-cam', CatCam);
-const cam = document.querySelector('cat-cam');
-cam.mode = 'mse';
-cam.media = 'video';
-
-// Travel mode: the camera can run only until the chosen moment (server.mjs enforces it).
-const getUntil = async () => {
-  const res = await fetch('travel');
-  if (!res.ok) throw new Error(`travel: ${res.status}`);
-  return (await res.json()).until;
-};
-const until = await getUntil();
-// Caddy refuses changes from anywhere but serverpc itself, so other devices get no controls.
-const isAdmin = location.hostname === 'localhost';
-document.getElementById('travel').hidden = !isAdmin && !until;
-document.getElementById('switch').hidden = !isAdmin;
-document.getElementById('switch').textContent = until ? 'Turn off' : 'Turn on';
-document.getElementById('back-label').hidden = Boolean(until);
-document.getElementById('back').disabled = Boolean(until);
-if (until) {
-  const end = new Date(until).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  document.getElementById('until').textContent = `Travel mode on until ${end}`;
-  status.textContent = 'Connecting…';
-  cam.src = '/ws';
-  await startControls();
-} else {
-  status.textContent = isAdmin ? 'The camera is off. Turn it on when you travel.' : 'The camera is off. It can only be turned on at serverpc.';
-}
-document.getElementById('travel').onsubmit = async event => {
-  event.preventDefault();
-  const value = until ? null : new Date(document.getElementById('back').value).toISOString();
-  const res = await fetch('travel', { method: 'POST', body: JSON.stringify({ until: value }) });
-  if (res.ok) location.reload();
-  else document.getElementById('error').textContent = (await res.json()).error;
-};
-// Switched on another device, or the time ran out.
-setInterval(async () => { if (!document.hidden && await getUntil() !== until) location.reload(); }, 10000);
-
-const response = await fetch('CHANGELOG.md');
-if (!response.ok) throw new Error(`CHANGELOG.md: ${response.status}`);
-const changelog = await response.text();
-const version = document.getElementById('version');
-version.textContent = 'v' + changelog.match(/^## (\S+)/m)[1];
-version.onclick = () => document.getElementById('news').showModal();
-const TAGS = { '##': 'h2', '###': 'h3', '-': 'li' };
-for (const line of changelog.split('\n').filter(Boolean)) {
-  const [, mark, text] = line.match(/^(##|###|-) (.*)$/);
-  const el = document.createElement(TAGS[mark]);
-  el.textContent = text;
-  document.getElementById('notes').append(el);
-}
-</script>
+<dialog id="clip-sheet" class="sheet" aria-labelledby="clip-title">
+  <form method="dialog" class="sheet-top"><div><h2 id="clip-title"></h2><p id="clip-about"></p></div><button class="round" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></form>
+  <div class="sheet-body">
+    <video id="clip" controls playsinline></video>
+    <div class="actions">
+      <button id="clip-older" class="round" aria-label="Older recording"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg></button>
+      <button id="clip-newer" class="round" aria-label="Newer recording"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg></button>
+      <button id="clip-speed" class="button"></button>
+      <a id="clip-save" class="button main"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-save"/></svg>Save</a>
+      <button id="clip-delete" class="round danger" aria-label="Delete this recording" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-delete"/></svg></button>
+    </div>
+  </div>
+</dialog>
+<script type="module" src="main.js"></script>
 </body>
 </html>

@@ -1,0 +1,192 @@
+// What you can do with the live picture: zoom, brighten, take a photo, full view.
+import { cam } from './player.js';
+import { $, openSheet, toastError } from './ui.js';
+
+const MAX_ZOOM = 6;
+const TAP_MS = 300, TAP_PX = 10, DOUBLE_TAP_MS = 280;
+const HIDE_BUTTONS_MS = 4000;
+const BRIGHTER = 0.8; // how much light is added; the same as brightness(1.8) in style.css
+const app = $('app'), stage = $('stage');
+
+// Zoom. x and y: how far the middle of the picture is from the middle of the stage.
+const view = { zoom: 1, x: 0, y: 0 };
+const between = (low, value, high) => Math.min(high, Math.max(low, value));
+
+function setView(zoom, x, y) {
+  view.zoom = between(1, zoom, MAX_ZOOM);
+  const roomX = (view.zoom - 1) * stage.offsetWidth / 2, roomY = (view.zoom - 1) * stage.offsetHeight / 2;
+  view.x = between(-roomX, x, roomX);
+  view.y = between(-roomY, y, roomY);
+  cam.style.transform = view.zoom === 1 ? '' : `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+  stage.classList.toggle('zoomed', view.zoom > 1);
+  const label = `${Math.round(view.zoom * 10) / 10}×`;
+  $('zoom').textContent = label;
+  $('zoom').setAttribute('aria-label', `Zoom, now ${label}`);
+}
+
+/** Zooms so that the spot at this point stays where it is. */
+function zoomAt(zoom, { x, y }) {
+  const next = between(1, zoom, MAX_ZOOM), ratio = next / view.zoom;
+  setView(next, x - (x - view.x) * ratio, y - (y - view.y) * ratio);
+}
+
+/** Where a pointer is, from the middle of the stage. In a turned full view, right on the stage is down on the screen. */
+function pointOf({ clientX, clientY }) {
+  const box = stage.getBoundingClientRect();
+  const x = clientX - box.left - box.width / 2, y = clientY - box.top - box.height / 2;
+  return app.classList.contains('turned') ? { x: y, y: -x } : { x, y };
+}
+
+function listenToFingers() {
+  const fingers = new Map(); // pointer id -> point
+  let press = null; // { at, moved } from the first finger down until all are up
+  let lastTap = 0, tapTimer;
+  const spread = ([a, b]) => ({ middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(a.x - b.x, a.y - b.y) });
+
+  stage.addEventListener('pointerdown', event => {
+    if (event.button || event.target.closest('button') || !cam.ws) return;
+    stage.setPointerCapture(event.pointerId);
+    if (!fingers.size) press = { at: Date.now(), from: pointOf(event), moved: false };
+    fingers.set(event.pointerId, pointOf(event));
+    if (fingers.size > 1) press.moved = true;
+  });
+  stage.addEventListener('pointermove', event => {
+    const before = fingers.get(event.pointerId);
+    if (!before) return;
+    const now = pointOf(event);
+    if (Math.hypot(now.x - press.from.x, now.y - press.from.y) > TAP_PX) press.moved = true;
+    if (fingers.size === 2) {
+      const old = spread([...fingers.values()]);
+      fingers.set(event.pointerId, now);
+      const next = spread([...fingers.values()]);
+      setView(view.zoom, view.x + next.middle.x - old.middle.x, view.y + next.middle.y - old.middle.y);
+      zoomAt(view.zoom * next.distance / Math.max(1, old.distance), next.middle);
+    } else {
+      fingers.set(event.pointerId, now);
+      if (fingers.size === 1 && press.moved) setView(view.zoom, view.x + now.x - before.x, view.y + now.y - before.y);
+    }
+  });
+  const lift = event => {
+    const point = fingers.get(event.pointerId);
+    if (!fingers.delete(event.pointerId) || fingers.size || event.type === 'pointercancel') return;
+    if (press.moved || Date.now() - press.at > TAP_MS) return;
+    if (cam.video.paused) return cam.play();
+    if (Date.now() - lastTap < DOUBLE_TAP_MS) {
+      clearTimeout(tapTimer);
+      lastTap = 0;
+      return zoomAt(view.zoom > 1 ? 1 : 2.5, point);
+    }
+    lastTap = Date.now();
+    tapTimer = setTimeout(() => { if (app.classList.contains('idle')) wake(); else sleep(); }, DOUBLE_TAP_MS);
+  };
+  stage.addEventListener('pointerup', lift);
+  stage.addEventListener('pointercancel', lift);
+  stage.addEventListener('wheel', event => {
+    event.preventDefault();
+    zoomAt(view.zoom * Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)), pointOf(event)); // ctrl: pinch on a touchpad
+  }, { passive: false });
+  stage.addEventListener('gesturestart', event => event.preventDefault()); // Safari would zoom the whole page too
+}
+
+// Full view. A phone held sideways gets it by itself.
+const sideways = matchMedia('(orientation: landscape) and (max-height: 500px)');
+const uprightPhone = matchMedia('(orientation: portrait) and (pointer: coarse)');
+let full = false;
+let hideTimer;
+
+function sleep() { if (app.classList.contains('immersive')) app.classList.add('idle'); }
+function wake() {
+  app.classList.remove('idle');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => {
+    if (app.querySelector('.dock :focus-visible, .view-tools :focus-visible')) wake(); // never hide the button in use
+    else sleep();
+  }, HIDE_BUTTONS_MS);
+}
+
+function arrange() {
+  const on = Boolean(cam.src || cam.wsURL);
+  const before = app.className;
+  app.classList.toggle('immersive', on && (full || sideways.matches));
+  app.classList.toggle('turned', on && full && uprightPhone.matches);
+  $('full').hidden = sideways.matches && !full; // turn the phone back to leave
+  $('full').querySelector('b').textContent = full ? 'Exit' : 'Full view';
+  $('full').querySelector('use').setAttribute('href', full ? '#i-exit' : '#i-full');
+  setView(1, 0, 0);
+  if (app.className !== before) cam.layOut();
+  wake();
+}
+
+function setFull(on) {
+  full = on;
+  arrange();
+  // Hides the browser's own bars where that exists; iPhones do not have it.
+  if (on && app.requestFullscreen) app.requestFullscreen().catch(err => console.error(err));
+  else if (!on && document.fullscreenElement) document.exitFullscreen();
+}
+
+// Photo: what you see now, with the zoom and the brightness.
+async function takePhoto() {
+  const { video } = cam;
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) throw new Error('There is no picture yet. Try again in a moment.');
+  const { videoWidth: width, videoHeight: height } = video;
+  const { offsetWidth: stageWidth, offsetHeight: stageHeight } = stage;
+  const scale = Math.min(stageWidth / width, stageHeight / height) * view.zoom; // stage pixels per picture pixel
+  const seen = (size, stageSize, shift) => {
+    const from = Math.max(0, size / 2 - (stageSize / 2 + shift) / scale), to = Math.min(size, size / 2 + (stageSize / 2 - shift) / scale);
+    return [Math.round(from), Math.round(to - from)];
+  };
+  const [x, w] = seen(width, stageWidth, view.x), [y, h] = seen(height, stageHeight, view.y);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const paint = canvas.getContext('2d');
+  paint.drawImage(video, x, y, w, h, 0, 0, w, h);
+  if (stage.classList.contains('bright')) {
+    paint.globalCompositeOperation = 'lighter';
+    paint.globalAlpha = BRIGHTER;
+    paint.drawImage(video, x, y, w, h, 0, 0, w, h);
+  }
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('flash').animate({ opacity: [0.9, 0] }, { duration: 350, easing: 'ease-out' });
+  const file = await new Promise((done, fail) => canvas.toBlob(blob => blob ? done(blob) : fail(new Error('Could not make the photo')), 'image/jpeg', 0.92));
+  const now = new Date();
+  const two = number => String(number).padStart(2, '0');
+  URL.revokeObjectURL($('photo-image').src);
+  $('photo-image').src = $('photo-save').href = URL.createObjectURL(file);
+  $('photo-save').download = `cat-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}.jpg`;
+  openSheet($('photo-sheet'));
+}
+
+const KEYS = { p: 'photo', r: 'record', f: 'full', m: 'motion', z: 'zoom', b: 'bright' };
+const ARROWS = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] };
+
+export function startStage() {
+  $('view-tools').hidden = $('dock').hidden = false;
+  listenToFingers();
+  $('zoom').onclick = () => zoomAt(view.zoom >= 4 ? 1 : view.zoom >= 2 ? 4 : 2, { x: 0, y: 0 });
+  $('bright').onclick = () => $('bright').setAttribute('aria-pressed', stage.classList.toggle('bright'));
+  $('photo').onclick = () => takePhoto().catch(toastError);
+  $('full').onclick = () => setFull(!full);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && full) setFull(false); });
+  for (const query of [sideways, uprightPhone]) query.addEventListener('change', arrange);
+  addEventListener('resize', () => setView(view.zoom, view.x, view.y));
+  for (const type of ['pointermove', 'focusin', 'click']) {
+    app.addEventListener(type, event => {
+      // A tap on the picture shows or hides the buttons itself.
+      if (type !== 'focusin' && event.target.closest('.stage') && !event.target.closest('button') && event.pointerType !== 'mouse') return;
+      if (type !== 'click' || event.target.closest('button')) wake();
+    });
+  }
+  addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat && !ARROWS[event.key]) return;
+    if (event.target.matches('input') || document.querySelector('dialog[open]')) return;
+    const button = KEYS[event.key.toLowerCase()];
+    if (button) $(button).click();
+    else if (event.key === 'Escape' && full) setFull(false);
+    else if (ARROWS[event.key] && view.zoom > 1) {
+      event.preventDefault();
+      setView(view.zoom, view.x + ARROWS[event.key][0], view.y + ARROWS[event.key][1]);
+    }
+  });
+  arrange();
+}

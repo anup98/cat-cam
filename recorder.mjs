@@ -3,7 +3,7 @@
 // One ffmpeg reads the stream while it is needed. It writes the video in short pieces, and sends small grey pictures here
 // to look for motion. The last pieces are always kept, so a clip starts a few seconds before the motion.
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -34,6 +34,8 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
   let recent = []; // finished pieces, newest last: { path, seconds }
   const clips = new Map(); // reason -> { startedAt, seconds, pieces, stopping }
   const saving = new Set();
+  let lastSaved = null; // name of the newest clip saved since this program started
+  let pictures = Promise.resolve(); // the still pictures are made one after the other
 
   const wanted = () => watching || clips.size > 0;
 
@@ -124,6 +126,14 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
       .finally(() => { saving.delete(clip); drop(clip.pieces); });
   }
 
+  function convert(args) {
+    return new Promise((done, fail) => {
+      spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], { stdio: ['ignore', 'ignore', 'inherit'] })
+        .on('error', fail)
+        .on('close', code => code === 0 ? done() : fail(new Error(`ffmpeg ${code}`)));
+    });
+  }
+
   async function save(clip, reason) {
     const total = Math.round(clip.pieces.reduce((sum, { seconds }) => sum + seconds, 0));
     const name = `${clip.startedAt.toISOString().slice(0, 19).replaceAll(':', '-')}Z_${reason}_${total}s.mp4`;
@@ -131,17 +141,13 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
     const part = join(buffer, name);
     writeFileSync(list, clip.pieces.map(({ path }) => `file '${path}'\n`).join(''));
     try {
-      await new Promise((done, fail) => {
-        spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'concat', '-safe', '0', '-i', list,
-          '-c', 'copy', '-movflags', '+faststart', '-y', part], { stdio: ['ignore', 'ignore', 'inherit'] })
-          .on('error', fail)
-          .on('close', code => code === 0 ? done() : fail(new Error(`ffmpeg ${code}`)));
-      });
+      await convert(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', '-y', part]);
       renameSync(part, join(dir, name));
     } finally {
       rmSync(list, { force: true });
       rmSync(part, { force: true });
     }
+    lastSaved = name;
     console.log(`Saved ${name}`);
     clean();
   }
@@ -152,6 +158,33 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
       .map(name => ({ name, bytes: statSync(join(dir, name)).size }));
   }
 
+  const picturePath = name => join(dir, `${name}.jpg`);
+
+  /** Path of a small still picture of a clip, made when it is first asked for. */
+  function picture(name) {
+    const made = pictures.then(async () => {
+      if (existsSync(picturePath(name))) return picturePath(name);
+      const seconds = Number(/_(\d+)s\.mp4$/.exec(name)[1]);
+      const part = join(buffer, `${name}.jpg`);
+      try {
+        // The motion in a motion clip starts after the pre-roll.
+        await convert(['-ss', String(Math.min(PRE_ROLL_S, seconds / 2)), '-i', join(dir, name),
+          '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '5', '-y', part]);
+        if (existsSync(join(dir, name))) renameSync(part, picturePath(name)); // not deleted meanwhile
+      } finally {
+        rmSync(part, { force: true });
+      }
+      return picturePath(name);
+    });
+    pictures = made.catch(() => {}); // the one who asked gets the error; the next picture is still made
+    return made;
+  }
+
+  function remove(name) {
+    rmSync(join(dir, name));
+    rmSync(picturePath(name), { force: true });
+  }
+
   /** Deletes clips that are too old, then the oldest ones while all clips together are too big. */
   function clean() {
     let total = 0;
@@ -159,7 +192,7 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
       total += bytes;
       const age = Date.now() - statSync(join(dir, name)).mtimeMs;
       if (total <= keepBytes && age <= keepDays * 86400e3) continue;
-      rmSync(join(dir, name));
+      remove(name);
       console.log(`Deleted ${name} (too old or no room)`);
     }
   }
@@ -169,9 +202,11 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
   return {
     list,
     path: name => join(dir, name),
-    remove: name => rmSync(join(dir, name)),
+    picture,
+    remove,
     state: () => ({
       motion: watching,
+      lastSaved,
       recording: Object.fromEntries([...clips].map(([reason, clip]) => [reason, clip.startedAt.toISOString()])),
     }),
     watchMotion(on) {

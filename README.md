@@ -5,10 +5,10 @@ Off unless travel mode is on, which only serverpc itself can change (<http://loc
 
 | Piece | Where |
 |---|---|
-| Page and release notes | `public/` here |
+| Page and release notes | `public/` here: `main.js` starts everything, `player.js` live picture, `stage.js` zoom, photo and full view, `clips.js` recordings, `ui.js` shared helpers |
 | Travel mode: runs go2rtc until the chosen moment | `server.mjs` here (settings at the top of the file) |
-| Recordings and motion detection | `recorder.mjs` here |
-| Your voice on the speakers | Not switched on yet, needs https (`TALK_URL` in `server.mjs`). `talk.mjs` here, to run as a user service; `public/mic.js` in the browser |
+| Recordings, their still pictures and motion detection | `recorder.mjs` here |
+| Your voice on the speakers | Not switched on yet, needs https (`TALK_URL` in `server.mjs`). `talk.mjs` here, to run as a user service; `public/talk.js` and `public/mic.js` in the browser |
 | Camera settings, web server, firewall, message on the TV | nixos-config `modules/cat-cam.nix` (this repo is its `cat-cam` flake input) |
 | Player | `video-rtc.js` from go2rtc, added to the page at build time |
 

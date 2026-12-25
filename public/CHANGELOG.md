@@ -1,3 +1,24 @@
+## 1.4.0 · 2026-12-25 · New look
+
+### Features
+- A new design, made for the phone: the picture stays on top, and Photo, Record and Full view are big buttons under your thumb.
+- Full view: the picture fills the whole phone, also when you hold it upright. The buttons fade away after a few seconds, tap to bring them back.
+- Zoom up to 6×: pinch, double tap, or press the zoom button. Drag to look around.
+- Brighten: a button that lights up a dark room.
+- Photo: takes a picture of what you see, zoom and brightness included.
+- Motion watch: a cat that opens its eyes when it is on, and a bar with everything recorded in the last 24 hours.
+- Recordings have a picture, their length and a New mark, grouped by day. Show all, only motion, or only the ones made by hand.
+- Playing a recording: go to the older or newer one, play at 2× or 4× speed, or save it to your device.
+- A short message tells you when a recording is saved or something went wrong.
+- Keyboard: P photo, R record, F full view, M motion watch, Z zoom, B brighten, arrows look around.
+
+### Bug fixes
+- When the browser pauses the picture, the page says so, instead of showing it as live.
+
+### Under the hood
+- The picture of a recording is made the first time someone looks at it, and deleted together with the recording.
+- The page is split into small files, one for each part.
+
 ## 1.3.0 · 2026-12-25 · Record and motion
 
 ### Features
