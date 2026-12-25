@@ -24,10 +24,11 @@ button svg, a svg { width: 24px; height: 24px; fill: none; stroke: currentColor;
 .error { color: #ff9a8f; }
 .error:empty { display: none; }
 
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; background: var(--ground); color: var(--text); }
 /* fixed: iPhones can keep the old height or scroll position after turning, which cuts off the picture. */
-body { margin: 0; position: fixed; inset: 0; overflow: hidden; background: var(--ground); color: var(--text); }
 .app {
-  position: absolute; inset: 0; display: grid;
+  position: fixed; inset: 0; display: grid;
   grid-template: "top" auto "stage" auto "panel" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
 }
 
@@ -36,7 +37,7 @@ body { margin: 0; position: fixed; inset: 0; overflow: hidden; background: var(-
 
 /* The live picture. touch-action: none, because stage.js handles pinch and drag itself. */
 .stage { grid-area: stage; position: relative; overflow: hidden; aspect-ratio: 16 / 9; max-height: 58dvh; background: var(--deep); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-cat-cam { position: absolute; inset: 0; will-change: transform; }
+cat-cam { position: absolute; inset: 0; }
 cat-cam video { object-fit: contain; }
 .stage.bright video { filter: brightness(1.8); }
 .stage.zoomed { cursor: grab; }

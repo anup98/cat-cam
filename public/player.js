@@ -23,7 +23,6 @@ class CatCam extends VideoRTC {
       this.progressAt = Date.now();
       if (this.ws && !this.video.paused) this.tell('live');
     });
-    matchMedia('(orientation: portrait)').addEventListener('change', () => this.layOut());
     setInterval(() => {
       if (!this.ws || document.hidden) return;
       if (this.video.paused) {
@@ -37,15 +36,6 @@ class CatCam extends VideoRTC {
       // Clearing the video fires an error event that closes the current connection, so let it pass first.
       setTimeout(() => { if (!document.hidden) this.onconnect(); }, 1000);
     }, 1000);
-  }
-
-  /** Makes the browser lay out the picture again at a new size. */
-  layOut() {
-    if (!this.ws) return;
-    this.video.style.display = 'none';
-    this.video.getBoundingClientRect();
-    this.video.style.display = 'block';
-    this.play();
   }
 
   onconnect() {

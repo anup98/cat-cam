@@ -1,3 +1,9 @@
+## 1.4.1 · 2026-12-25 · Turning the phone
+
+### Bug fixes
+- Turning an iPhone sideways: the picture now grows to fill the screen, instead of staying small at the top.
+- Turning it back upright: the page is drawn again, instead of staying empty.
+
 ## 1.4.0 · 2026-12-25 · New look
 
 ### Features

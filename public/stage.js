@@ -5,6 +5,7 @@ import { $, openSheet, toastError } from './ui.js';
 const MAX_ZOOM = 6;
 const TAP_MS = 300, TAP_PX = 10, DOUBLE_TAP_MS = 280;
 const HIDE_BUTTONS_MS = 4000;
+const SETTLE_MS = [100, 350, 800]; // after turning the phone
 const BRIGHTER = 0.8; // how much light is added; the same as brightness(1.8) in style.css
 const app = $('app'), stage = $('stage');
 
@@ -106,20 +107,38 @@ function wake() {
 
 function arrange() {
   const on = Boolean(cam.src || cam.wsURL);
-  const before = app.className;
   app.classList.toggle('immersive', on && (full || sideways.matches));
   app.classList.toggle('turned', on && full && uprightPhone.matches);
   $('full').hidden = sideways.matches && !full; // turn the phone back to leave
   $('full').querySelector('b').textContent = full ? 'Exit' : 'Full view';
   $('full').querySelector('use').setAttribute('href', full ? '#i-exit' : '#i-full');
   setView(1, 0, 0);
-  if (app.className !== before) cam.layOut();
   wake();
+}
+
+/** Takes the whole page off the screen and puts it back, so that the browser draws all of it again. */
+function redraw() {
+  const panel = app.querySelector('.panel'), scrolled = panel.scrollTop;
+  scrollTo(0, 0);
+  app.style.display = 'none';
+  app.getBoundingClientRect();
+  app.style.display = '';
+  panel.scrollTop = scrolled;
+  if (cam.ws) cam.play(); // hiding a video can pause it
+}
+
+// An iPhone tells the page that it turned before the page has its new size, and can keep showing the old picture size
+// or nothing at all. So draw the page again a few times, until the turn is surely over.
+let settling = [];
+function turned() {
+  arrange();
+  settling.forEach(clearTimeout);
+  settling = SETTLE_MS.map(ms => setTimeout(redraw, ms));
 }
 
 function setFull(on) {
   full = on;
-  arrange();
+  if (uprightPhone.matches) turned(); else arrange();
   // Hides the browser's own bars where that exists; iPhones do not have it.
   if (on && app.requestFullscreen) app.requestFullscreen().catch(err => console.error(err));
   else if (!on && document.fullscreenElement) document.exitFullscreen();
@@ -168,8 +187,14 @@ export function startStage() {
   $('photo').onclick = () => takePhoto().catch(toastError);
   $('full').onclick = () => setFull(!full);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && full) setFull(false); });
-  for (const query of [sideways, uprightPhone]) query.addEventListener('change', arrange);
-  addEventListener('resize', () => setView(view.zoom, view.x, view.y));
+  for (const query of [sideways, uprightPhone]) query.addEventListener('change', turned);
+  addEventListener('orientationchange', turned);
+  // The video gets its size in pixels: with 100% an iPhone can keep the size from before the turn.
+  new ResizeObserver(() => {
+    cam.video.style.width = `${stage.clientWidth}px`;
+    cam.video.style.height = `${stage.clientHeight}px`;
+    setView(view.zoom, view.x, view.y);
+  }).observe(stage);
   for (const type of ['pointermove', 'focusin', 'click']) {
     app.addEventListener(type, event => {
       // A tap on the picture shows or hides the buttons itself.
