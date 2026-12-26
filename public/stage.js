@@ -1,4 +1,4 @@
-// What you can do with the live picture: zoom, brighten, take a photo, full view.
+// What you can do with the live picture: zoom, brighten, take a photo, full screen, picture in picture.
 import { cam } from './player.js';
 import { $, openSheet, toastError } from './ui.js';
 
@@ -31,11 +31,10 @@ function zoomAt(zoom, { x, y }) {
   setView(next, x - (x - view.x) * ratio, y - (y - view.y) * ratio);
 }
 
-/** Where a pointer is, from the middle of the stage. In a turned full view, right on the stage is down on the screen. */
+/** Where a pointer is, from the middle of the stage. */
 function pointOf({ clientX, clientY }) {
   const box = stage.getBoundingClientRect();
-  const x = clientX - box.left - box.width / 2, y = clientY - box.top - box.height / 2;
-  return app.classList.contains('turned') ? { x: y, y: -x } : { x, y };
+  return { x: clientX - box.left - box.width / 2, y: clientY - box.top - box.height / 2 };
 }
 
 function listenToFingers() {
@@ -89,9 +88,8 @@ function listenToFingers() {
   stage.addEventListener('gesturestart', event => event.preventDefault()); // Safari would zoom the whole page too
 }
 
-// Full view. A phone held sideways gets it by itself.
+// Only the picture, with the buttons on top of it: in full screen, or on a phone held sideways.
 const sideways = matchMedia('(orientation: landscape) and (max-height: 500px)');
-const uprightPhone = matchMedia('(orientation: portrait) and (pointer: coarse)');
 let full = false;
 let hideTimer;
 
@@ -108,9 +106,7 @@ function wake() {
 function arrange() {
   const on = Boolean(cam.src || cam.wsURL);
   app.classList.toggle('immersive', on && (full || sideways.matches));
-  app.classList.toggle('turned', on && full && uprightPhone.matches);
-  $('full').hidden = sideways.matches && !full; // turn the phone back to leave
-  $('full').querySelector('b').textContent = full ? 'Exit' : 'Full view';
+  $('full').querySelector('b').textContent = full ? 'Exit' : 'Full screen';
   $('full').querySelector('use').setAttribute('href', full ? '#i-exit' : '#i-full');
   setView(1, 0, 0);
   wake();
@@ -118,13 +114,14 @@ function arrange() {
 
 /** Takes the whole page off the screen and puts it back, so that the browser draws all of it again. */
 function redraw() {
+  if (cam.shownAs !== 'inline') return; // hiding the video could close its full screen or small window
   const panel = app.querySelector('.panel'), scrolled = panel.scrollTop;
   scrollTo(0, 0);
   app.style.display = 'none';
   app.getBoundingClientRect();
   app.style.display = '';
   panel.scrollTop = scrolled;
-  if (cam.ws) cam.play(); // hiding a video can pause it
+  if (cam.ws) cam.play(); // hiding a video can pause it, and so does closing the iPhone's full screen
 }
 
 // An iPhone tells the page that it turned before the page has its new size, and can keep showing the old picture size
@@ -138,16 +135,46 @@ function turned() {
 
 function setFull(on) {
   full = on;
-  if (uprightPhone.matches) turned(); else arrange();
-  // Hides the browser's own bars where that exists; iPhones do not have it.
-  if (on && app.requestFullscreen) app.requestFullscreen().catch(err => console.error(err));
-  else if (!on && document.fullscreenElement) document.exitFullscreen();
+  arrange();
+  if (on) app.requestFullscreen().catch(err => { setFull(false); toastError(err); });
+  else if (document.fullscreenElement) document.exitFullscreen();
+}
+
+function needPicture() {
+  if (cam.video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) throw new Error('There is no picture yet. Try again in a moment.');
+}
+
+/** An iPhone can only show the video itself in full screen, with Safari's buttons instead of ours. */
+function toggleFull() {
+  if (app.requestFullscreen) return setFull(!full);
+  needPicture();
+  cam.video.webkitEnterFullscreen();
+}
+
+async function toggleSmallWindow() {
+  const { video } = cam, open = cam.shownAs === 'picture-in-picture';
+  if (!open) needPicture();
+  if (video.webkitSetPresentationMode) video.webkitSetPresentationMode(open ? 'inline' : 'picture-in-picture');
+  else if (open) await document.exitPictureInPicture();
+  else await video.requestPictureInPicture();
+}
+
+function startSmallWindow() {
+  const { video } = cam;
+  $('pip').hidden = !video.webkitSetPresentationMode && !document.pictureInPictureEnabled;
+  $('pip').onclick = () => toggleSmallWindow().catch(toastError);
+  for (const type of ['webkitpresentationmodechanged', 'webkitendfullscreen', 'enterpictureinpicture', 'leavepictureinpicture']) {
+    video.addEventListener(type, () => {
+      $('pip').setAttribute('aria-pressed', cam.shownAs === 'picture-in-picture');
+      if (cam.shownAs === 'inline') turned(); // an iPhone can keep the picture's full screen size
+    });
+  }
 }
 
 // Photo: what you see now, with the zoom and the brightness.
 async function takePhoto() {
   const { video } = cam;
-  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) throw new Error('There is no picture yet. Try again in a moment.');
+  needPicture();
   const { videoWidth: width, videoHeight: height } = video;
   const { offsetWidth: stageWidth, offsetHeight: stageHeight } = stage;
   const scale = Math.min(stageWidth / width, stageHeight / height) * view.zoom; // stage pixels per picture pixel
@@ -176,7 +203,7 @@ async function takePhoto() {
   openSheet($('photo-sheet'));
 }
 
-const KEYS = { p: 'photo', r: 'record', f: 'full', m: 'motion', z: 'zoom', b: 'bright' };
+const KEYS = { p: 'photo', r: 'record', f: 'full', m: 'motion', z: 'zoom', b: 'bright', i: 'pip' };
 const ARROWS = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] };
 
 export function startStage() {
@@ -185,9 +212,10 @@ export function startStage() {
   $('zoom').onclick = () => zoomAt(view.zoom >= 4 ? 1 : view.zoom >= 2 ? 4 : 2, { x: 0, y: 0 });
   $('bright').onclick = () => $('bright').setAttribute('aria-pressed', stage.classList.toggle('bright'));
   $('photo').onclick = () => takePhoto().catch(toastError);
-  $('full').onclick = () => setFull(!full);
+  $('full').onclick = () => { try { toggleFull(); } catch (err) { toastError(err); } };
+  startSmallWindow();
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && full) setFull(false); });
-  for (const query of [sideways, uprightPhone]) query.addEventListener('change', turned);
+  sideways.addEventListener('change', turned);
   addEventListener('orientationchange', turned);
   // The video gets its size in pixels: with 100% an iPhone can keep the size from before the turn.
   new ResizeObserver(() => {

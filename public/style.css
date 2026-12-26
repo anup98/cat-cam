@@ -167,10 +167,8 @@ dialog .toast { position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)
   .app:not(.immersive) .panel { padding: 0 8px 24px 24px; }
 }
 
-/* Only the picture, with the buttons on top of it: full view, or a phone held sideways. */
+/* Only the picture, with the buttons on top of it: full screen, or a phone held sideways. */
 .immersive { grid-template: "stage" minmax(0, 1fr) / minmax(0, 1fr); --left: env(safe-area-inset-left); --right: env(safe-area-inset-right); --bottom: env(safe-area-inset-bottom); background: #000; }
-/* A phone held upright: turn everything a quarter, so the picture still fills the screen. */
-.turned { inset: 0 auto auto 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: translateX(100dvw) rotate(90deg); --left: env(safe-area-inset-top); --right: env(safe-area-inset-bottom); --bottom: 0px; }
 .immersive .top, .immersive .panel { display: none; }
 .immersive .stage { aspect-ratio: auto; max-height: none; background: #000; }
 .immersive .pills { top: 16px; left: calc(16px + var(--left)); }

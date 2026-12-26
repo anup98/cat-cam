@@ -5,7 +5,7 @@ Off unless travel mode is on, which only serverpc itself can change (<http://loc
 
 | Piece | Where |
 |---|---|
-| Page and release notes | `public/` here: `main.js` starts everything, `player.js` live picture, `stage.js` zoom, photo and full view, `clips.js` recordings, `ui.js` shared helpers |
+| Page and release notes | `public/` here: `main.js` starts everything, `player.js` live picture, `stage.js` zoom, photo, full screen and picture in picture, `clips.js` recordings, `measure.js` test mode at <http://serverpc/cat/?test> (how to read it: top of the file), `ui.js` shared helpers |
 | Travel mode: runs go2rtc until the chosen moment | `server.mjs` here (settings at the top of the file) |
 | Recordings, their still pictures and motion detection | `recorder.mjs` here |
 | Your voice on the speakers | Not switched on yet, needs https (`TALK_URL` in `server.mjs`). `talk.mjs` here, to run as a user service; `public/talk.js` and `public/mic.js` in the browser |

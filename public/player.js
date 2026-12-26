@@ -15,16 +15,18 @@ class CatCam extends VideoRTC {
   oninit() {
     super.oninit();
     this.progressAt = Date.now();
-    // Without the browser's buttons its own full screen cannot open. After the iPhone's full screen, the picture keeps
-    // its sideways size (cut off, zoomed in) and is paused. stage.js has a full view that works.
-    this.video.controls = false;
+    this.video.controls = false; // the page has its own buttons, see stage.js
     this.video.muted = true; // there is no sound, and browsers start only muted video by themselves
     this.video.addEventListener('timeupdate', () => {
       this.progressAt = Date.now();
       if (this.ws && !this.video.paused) this.tell('live');
     });
+    // Safari sends the first event, the other browsers the other two.
+    for (const type of ['webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture']) {
+      this.video.addEventListener(type, () => this.keepForSmallWindow());
+    }
     setInterval(() => {
-      if (!this.ws || document.hidden) return;
+      if (!this.ws || this.unseen) return;
       if (this.video.paused) {
         if (this.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) this.tell('lost', 'Tap the picture to play.');
         return;
@@ -34,8 +36,26 @@ class CatCam extends VideoRTC {
       this.tell('lost', 'Connection lost. Reconnecting…');
       this.ondisconnect();
       // Clearing the video fires an error event that closes the current connection, so let it pass first.
-      setTimeout(() => { if (!document.hidden) this.onconnect(); }, 1000);
+      setTimeout(() => { if (!this.unseen) this.onconnect(); }, 1000);
     }, 1000);
+  }
+
+  /** Where the browser shows the video: 'inline' (in the page), 'fullscreen' (the iPhone's own) or 'picture-in-picture'. */
+  get shownAs() {
+    if (this.video.webkitPresentationMode) return this.video.webkitPresentationMode;
+    return document.pictureInPictureElement === this.video ? 'picture-in-picture' : 'inline';
+  }
+
+  get unseen() { return document.hidden && this.shownAs !== 'picture-in-picture'; }
+
+  /** The player stops when the page is hidden. With picture in picture it has to go on. */
+  keepForSmallWindow() {
+    this.background = this.shownAs === 'picture-in-picture';
+    if (this.background) {
+      // Leaving Safari can hide the page first and open the small window after that.
+      clearTimeout(this.disconnectTID);
+      this.disconnectTID = 0;
+    } else if (document.hidden) this.disconnectedCallback();
   }
 
   onconnect() {

@@ -1,5 +1,6 @@
 // Starts the page: travel mode, recording, motion watch, release notes. The rest is in stage.js, clips.js and talk.js.
 import { loadClips, startClips } from './clips.js';
+import { startMeasuring } from './measure.js';
 import { cam } from './player.js';
 import { startStage } from './stage.js';
 import { startTalk } from './talk.js';
@@ -76,6 +77,7 @@ async function startCamera() {
   $('motion').onclick = () => flip('motion', !camera.motion).then(show).catch(toastError);
   startStage();
   startTalk(camera.talkUrl);
+  if (new URLSearchParams(location.search).has('test')) startMeasuring();
   setInterval(tick, 1000);
   poll();
 }

@@ -1,3 +1,12 @@
+## 1.5.0 · 2026-12-25 · Full screen and picture in picture
+
+### Features
+- Full screen on an iPhone is now the real one, with Safari's own buttons. It replaces Full view, and also works with the phone held sideways.
+- Picture in picture: a new button on the picture puts the cat cam in a small window, to keep watching while you do something else. Keyboard: I.
+
+### Under the hood
+- Test mode: http://serverpc/cat/?test writes the page's sizes and errors to serverpc's log, to find bugs that only a real phone shows. It never sends the picture.
+
 ## 1.4.1 · 2026-12-25 · Turning the phone
 
 ### Bug fixes
