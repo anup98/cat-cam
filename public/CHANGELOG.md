@@ -1,3 +1,8 @@
+## 1.6.0 · 2026-12-25 · Shorter motion recordings
+
+### Features
+- Motion watch: a recording now lasts 1 minute instead of 5. If something still moves at the end, it goes on for another minute, again and again, up to 60 minutes. The 10 seconds before are still included.
+
 ## 1.5.0 · 2026-12-25 · Full screen and picture in picture
 
 ### Features

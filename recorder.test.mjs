@@ -16,12 +16,12 @@ const waitFor = async (check, what, seconds = 30) => {
   for (let i = 0; i < seconds * 10; i++) { if (await check()) return; await sleep(100); }
   assert.fail(what);
 };
-/** 60 seconds of a grey room with camera noise; with a "cat" that walks through after 14 seconds, or without. */
-const makeVideo = (name, cat) => {
+/** 60 seconds of a grey room with camera noise; with a "cat" that walks through from second 14 until `leaves`, or without. */
+const makeVideo = (name, leaves = 0) => {
   const path = join(dir, name);
-  const walk = cat ? ["[0][1]overlay=x='if(lt(t,14),-200,mod((t-14)*200,1280))':y=400"] : ['[0][1]overlay=x=-200:y=400'];
+  const walk = `[0][1]overlay=x='if(between(t,14,${leaves}),mod((t-14)*200,1280),-200)':y=400`;
   execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=gray:s=1280x720:r=15,noise=alls=12:allf=t',
-    '-f', 'lavfi', '-i', 'color=black:s=160x120:r=15', '-filter_complex', walk[0], '-t', '60',
+    '-f', 'lavfi', '-i', 'color=black:s=160x120:r=15', '-filter_complex', walk, '-t', '60',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '30', '-pix_fmt', 'yuv420p', path]);
   return path;
 };
@@ -31,8 +31,9 @@ const make = (video, clips, extra = {}) => createRecorder({
   ffmpeg, input: ['-re', '-i', video], dir: join(dir, clips), limits: { motion: 6, manual: 3600 },
   motionShare: 0.01, keepDays: 30, keepBytes: 1e9, ...extra,
 });
-const still = makeVideo('still.ts', false);
-const moving = makeVideo('moving.ts', true);
+const still = makeVideo('still.ts');
+const passing = makeVideo('passing.ts', 15);
+const moving = makeVideo('moving.ts', 60);
 test.after(() => rmSync(dir, { recursive: true }));
 
 test('counts changed pixels, not noise', () => {
@@ -41,7 +42,7 @@ test('counts changed pixels, not noise', () => {
 
 test('motion makes a clip that starts before the motion; a still room makes none', async () => {
   const quiet = make(still, 'quiet');
-  const busy = make(moving, 'busy');
+  const busy = make(passing, 'busy', { limits: { motion: 16, manual: 3600 } });
   quiet.watchMotion(true);
   busy.watchMotion(true);
   await sleep(12000);
@@ -53,8 +54,17 @@ test('motion makes a clip that starts before the motion; a still room makes none
   const [{ name }] = busy.list().slice(-1);
   assert.match(name, /_motion_/);
   const length = seconds(busy.path(name));
-  assert.ok(length >= 14 && length <= 22, `6 s plus about 10 s before, got ${length}`);
+  assert.ok(length >= 24 && length <= 32, `16 s plus about 10 s before, got ${length}`);
   assert.deepEqual(readdirSync(join(dir, 'busy', 'buffer')), [], 'no pieces left behind');
+});
+
+test('a motion clip gets longer while something moves, up to the longest clip', async () => {
+  const recorder = make(moving, 'longer', { limits: { motion: 6, manual: 18 } });
+  recorder.watchMotion(true);
+  await waitFor(() => recorder.list().length, 'no motion clip', 50);
+  await recorder.stop();
+  const length = seconds(recorder.path(recorder.list().at(-1).name));
+  assert.ok(length >= 26 && length <= 34, `3 times 6 s plus about 10 s before, got ${length}`);
 });
 
 test('a recording by hand can be stopped, and one in progress is saved when everything stops', async () => {

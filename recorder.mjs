@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline';
 const WIDTH = 160, HEIGHT = 90, FPS = 4;
 const PRE_ROLL_S = 10;
 const WARM_UP_S = 3; // a webcam adjusts its brightness when it starts, which looks like motion
+const STILL_MOVING_MS = 10_000; // movement this recently makes a motion clip longer; a cat stops now and then
 const RETRY_MS = 5000;
 const PIXEL_CHANGE = 25; // of 255; below this is camera noise
 export const CLIP_NAME = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ_(manual|motion)_\d+s\.mp4$/;
@@ -21,7 +22,10 @@ export function changedShare(before, after) {
   return changed / after.length;
 }
 
-/** input: ffmpeg arguments that open an H.264 stream. limits: seconds per clip reason. */
+/**
+ * input: ffmpeg arguments that open an H.264 stream.
+ * limits: seconds per clip. A motion clip gets another limits.motion while something still moves, up to limits.manual.
+ */
 export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDays, keepBytes }) {
   const buffer = join(dir, 'buffer');
   rmSync(buffer, { recursive: true, force: true }); // pieces left by a crash
@@ -32,7 +36,8 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
   let retry = null;
   let run = 0;
   let recent = []; // finished pieces, newest last: { path, seconds }
-  const clips = new Map(); // reason -> { startedAt, seconds, pieces, stopping }
+  let movedAt = 0; // when something last moved
+  const clips = new Map(); // reason -> { startedAt, seconds, until, pieces, stopping }; it ends at `until` seconds
   const saving = new Set();
   let lastSaved = null; // name of the newest clip saved since this program started
   let pictures = Promise.resolve(); // the still pictures are made one after the other
@@ -85,13 +90,15 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
         if (++seen <= WARM_UP_S * FPS || last.length <= FPS) { if (last.length > FPS) last.shift(); continue; }
         moving = changedShare(last.shift(), picture) >= motionShare ? moving + 1 : 0;
         // Twice in a row: one bad picture is not motion.
-        if (watching && moving >= 2 && !clips.has('motion')) begin('motion');
+        if (moving < 2) continue;
+        movedAt = Date.now();
+        if (watching && !clips.has('motion')) begin('motion');
       }
     };
   }
 
   function begin(reason) {
-    clips.set(reason, { startedAt: new Date(), seconds: 0, pieces: [...recent], stopping: false });
+    clips.set(reason, { startedAt: new Date(), seconds: 0, until: limits[reason], pieces: [...recent], stopping: false });
     console.log(`Recording (${reason})`);
   }
 
@@ -100,7 +107,10 @@ export function createRecorder({ ffmpeg, input, dir, limits, motionShare, keepDa
     for (const [reason, clip] of clips) {
       clip.pieces.push(piece);
       clip.seconds += piece.seconds;
-      if (clip.stopping || clip.seconds >= limits[reason]) finish(reason);
+      if (reason === 'motion' && clip.seconds >= clip.until && Date.now() - movedAt < STILL_MOVING_MS) {
+        clip.until = Math.min(clip.until + limits.motion, limits.manual);
+      }
+      if (clip.stopping || clip.seconds >= clip.until) finish(reason);
     }
     let kept = recent.reduce((sum, { seconds }) => sum + seconds, 0);
     while (recent.length && kept - recent[0].seconds >= PRE_ROLL_S) {

@@ -13,8 +13,8 @@
 //   PORT            port on 127.0.0.1, default 1986
 //   TALK_PORT       port of talk.mjs on 127.0.0.1, default 1987
 //   TALK_URL        https address of the page, needed for the microphone; default none, which hides the Talk button
-//   MOTION_SECONDS  length of a motion clip, default 300
-//   MANUAL_SECONDS  longest recording by hand, default 3600
+//   MOTION_SECONDS  length of a motion clip, and of each addition while something still moves, default 60
+//   MANUAL_SECONDS  longest recording, by hand or of motion, default 3600
 //   MOTION_SHARE    part of the picture that must change to count as motion, 0 to 1, default 0.01
 //   KEEP_DAYS       older recordings are deleted, default 30
 //   KEEP_GB         above this the oldest recordings are deleted, default 20
@@ -22,7 +22,7 @@
 //   GET    /travel             {"until": "2026-12-24T18:00:00.000Z"} or {"until": null}
 //   POST   /travel             {"until": "<ISO time>" or null}    turns travel mode on until then, or off
 //   GET    /camera             {"motion": true, "recording": {"manual": "<ISO start>"}, "lastSaved": "...mp4" or null,
-//                              "talkUrl": "https://..." or null, "motionSeconds": 300, "keepDays": 30}
+//                              "talkUrl": "https://..." or null, "motionSeconds": 60, "keepDays": 30}
 //   POST   /motion             {"on": true}    looks for motion and records it
 //   POST   /record             {"on": true}    starts or stops a recording
 //   POST   /talk               raw sound for the speakers, see talk.mjs
@@ -39,7 +39,7 @@ import { CLIP_NAME, createRecorder } from './recorder.mjs';
 const {
   GO2RTC, GO2RTC_CONFIG, FFMPEG, STATE_FILE, CLIPS_DIR, PORT = '1986', TALK_PORT = '1987', TALK_URL = null,
   STREAM = '-rtsp_transport tcp -timeout 10000000 -i rtsp://127.0.0.1:8554/cat',
-  MOTION_SECONDS = '300', MANUAL_SECONDS = '3600', MOTION_SHARE = '0.01', KEEP_DAYS = '30', KEEP_GB = '20',
+  MOTION_SECONDS = '60', MANUAL_SECONDS = '3600', MOTION_SHARE = '0.01', KEEP_DAYS = '30', KEEP_GB = '20',
 } = process.env;
 if (!GO2RTC || !GO2RTC_CONFIG || !FFMPEG || !STATE_FILE || !CLIPS_DIR) {
   throw new Error('Set GO2RTC, GO2RTC_CONFIG, FFMPEG, STATE_FILE and CLIPS_DIR');

@@ -30,10 +30,9 @@ function show(next) {
 
   $('watch').dataset.state = motion ? 'recording' : camera.motion ? 'watching' : 'off';
   $('motion').setAttribute('aria-checked', camera.motion);
-  const minutes = Math.round(camera.motionSeconds / 60);
   $('watch-text').textContent = motion ? 'Something moved. Recording it now.'
-    : camera.motion ? `Watching. Movement starts a ${minutes} minute recording.`
-    : `Off. Turn it on to record ${minutes} minutes when something moves.`;
+    : camera.motion ? `Watching. Movement starts a ${camera.motionSeconds} second recording, longer while it goes on.`
+    : 'Off. Turn it on to record when something moves.';
   tick();
 
   if (before && camera.lastSaved && camera.lastSaved !== before.lastSaved) {
