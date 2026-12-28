@@ -1,4 +1,4 @@
-// What you can do with the live picture: zoom, brighten, take a photo, full screen, picture in picture.
+// What you can do with the live picture: zoom, make it darker or lighter, take a photo, full screen, picture in picture.
 import { cam } from './player.js';
 import { $, openSheet, toastError } from './ui.js';
 
@@ -6,7 +6,7 @@ const MAX_ZOOM = 6;
 const TAP_MS = 300, TAP_PX = 10, DOUBLE_TAP_MS = 280;
 const HIDE_BUTTONS_MS = 4000;
 const SETTLE_MS = [100, 350, 800]; // after turning the phone
-const BRIGHTER = 0.8; // how much light is added; the same as brightness(1.8) in style.css
+const LIGHT = 'light'; // where this device keeps the chosen brightness
 const app = $('app'), stage = $('stage');
 
 // Zoom. x and y: how far the middle of the picture is from the middle of the stage.
@@ -44,7 +44,7 @@ function listenToFingers() {
   const spread = ([a, b]) => ({ middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(a.x - b.x, a.y - b.y) });
 
   stage.addEventListener('pointerdown', event => {
-    if (event.button || event.target.closest('button') || !cam.ws) return;
+    if (event.button || event.target.closest('button, input') || !cam.ws) return;
     stage.setPointerCapture(event.pointerId);
     if (!fingers.size) press = { at: Date.now(), from: pointOf(event), moved: false };
     fingers.set(event.pointerId, pointOf(event));
@@ -86,6 +86,31 @@ function listenToFingers() {
     zoomAt(view.zoom * Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)), pointOf(event)); // ctrl: pinch on a touchpad
   }, { passive: false });
   stage.addEventListener('gesturestart', event => event.preventDefault()); // Safari would zoom the whole page too
+}
+
+// Brightness: 1 is the picture as the camera sends it, lower is darker, higher is lighter.
+let light = 1;
+
+function setLight(value) {
+  light = value;
+  cam.video.style.filter = light === 1 ? '' : `brightness(${light})`;
+  $('bright').classList.toggle('changed', light !== 1);
+}
+
+function startLight() {
+  const slider = $('light'), box = $('light-box');
+  slider.value = localStorage.getItem(LIGHT) ?? 1;
+  setLight(slider.valueAsNumber);
+  slider.oninput = () => {
+    setLight(slider.valueAsNumber);
+    localStorage.setItem(LIGHT, light);
+    wake();
+  };
+  $('bright').onclick = () => {
+    box.hidden = !box.hidden;
+    $('bright').setAttribute('aria-expanded', !box.hidden);
+    if (!box.hidden) slider.focus(); // for the arrow keys
+  };
 }
 
 // Only the picture, with the buttons on top of it: in full screen, or on a phone held sideways.
@@ -188,10 +213,14 @@ async function takePhoto() {
   canvas.height = h;
   const paint = canvas.getContext('2d');
   paint.drawImage(video, x, y, w, h, 0, 0, w, h);
-  if (stage.classList.contains('bright')) {
+  // The same as the brightness filter on the page, which Safari cannot use on a canvas.
+  if (light > 1) {
     paint.globalCompositeOperation = 'lighter';
-    paint.globalAlpha = BRIGHTER;
+    paint.globalAlpha = light - 1;
     paint.drawImage(video, x, y, w, h, 0, 0, w, h);
+  } else if (light < 1) {
+    paint.globalAlpha = 1 - light;
+    paint.fillRect(0, 0, w, h);
   }
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('flash').animate({ opacity: [0.9, 0] }, { duration: 350, easing: 'ease-out' });
   const file = await new Promise((done, fail) => canvas.toBlob(blob => blob ? done(blob) : fail(new Error('Could not make the photo')), 'image/jpeg', 0.92));
@@ -210,7 +239,7 @@ export function startStage() {
   $('view-tools').hidden = $('dock').hidden = false;
   listenToFingers();
   $('zoom').onclick = () => zoomAt(view.zoom >= 4 ? 1 : view.zoom >= 2 ? 4 : 2, { x: 0, y: 0 });
-  $('bright').onclick = () => $('bright').setAttribute('aria-pressed', stage.classList.toggle('bright'));
+  startLight();
   $('photo').onclick = () => takePhoto().catch(toastError);
   $('full').onclick = () => { try { toggleFull(); } catch (err) { toastError(err); } };
   startSmallWindow();
@@ -226,13 +255,14 @@ export function startStage() {
   for (const type of ['pointermove', 'focusin', 'click']) {
     app.addEventListener(type, event => {
       // A tap on the picture shows or hides the buttons itself.
-      if (type !== 'focusin' && event.target.closest('.stage') && !event.target.closest('button') && event.pointerType !== 'mouse') return;
+      if (type !== 'focusin' && event.target.closest('.stage') && !event.target.closest('button, input') && event.pointerType !== 'mouse') return;
       if (type !== 'click' || event.target.closest('button')) wake();
     });
   }
   addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat && !ARROWS[event.key]) return;
-    if (event.target.matches('input') || document.querySelector('dialog[open]')) return;
+    if (event.target.matches('input:not(#light)') || document.querySelector('dialog[open]')) return;
+    if (event.target === $('light') && ARROWS[event.key]) return; // the slider uses the arrows itself
     const button = KEYS[event.key.toLowerCase()];
     if (button) $(button).click();
     else if (event.key === 'Escape' && full) setFull(false);

@@ -1,3 +1,9 @@
+## 1.7.0 · 2026-12-28 · Brightness slider
+
+### Features
+- Brightness: the sun button now opens a slider from dark to light, instead of only one very bright setting. The middle is the normal picture. Your choice is remembered on this device, and photos use it too. Keyboard: B, then the left and right arrows.
+- Live and the recording time moved from the picture to the bar above it, so the corner of the picture is clear. In full screen they fade away together with the buttons.
+
 ## 1.6.0 · 2026-12-25 · Shorter motion recordings
 
 ### Features

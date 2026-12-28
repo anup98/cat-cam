@@ -32,22 +32,21 @@ body { margin: 0; background: var(--ground); color: var(--text); }
   grid-template: "top" auto "stage" auto "panel" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
 }
 
-.top { grid-area: top; display: flex; justify-content: space-between; align-items: center; padding: env(safe-area-inset-top) 12px 0 18px; min-height: 52px; }
-.quiet { min-width: 44px; min-height: 44px; padding: 0 8px; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.top { grid-area: top; display: flex; align-items: center; gap: 12px; padding: env(safe-area-inset-top) 12px 0 18px; min-height: 52px; }
+.quiet { margin-left: auto; min-width: 44px; min-height: 44px; padding: 0 8px; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 
 /* The live picture. touch-action: none, because stage.js handles pinch and drag itself. */
 .stage { grid-area: stage; position: relative; overflow: hidden; aspect-ratio: 16 / 9; max-height: 58dvh; background: var(--deep); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 cat-cam { position: absolute; inset: 0; }
 cat-cam video { object-fit: contain; }
-.stage.bright video { filter: brightness(1.8); }
 .stage.zoomed { cursor: grab; }
 .status { position: absolute; inset: 0; display: grid; place-content: center; padding: 48px 32px; text-align: center; text-wrap: balance; background: #13101ad9; pointer-events: none; }
 .status:empty { display: none; }
 .off { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 16px; background: var(--deep); }
 .off svg { width: min(150px, 34%); margin-bottom: 10px; }
 .off p { color: var(--muted); font-size: .94rem; text-wrap: balance; }
-.pills { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; pointer-events: none; }
-.pill { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 99px; background: #13101ab8; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pills { display: flex; gap: 8px; white-space: nowrap; }
+.pill { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 99px; background: var(--surface); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .pill[data-state=live] i { background: var(--green); }
 .pill.rec { background: #b3261e; }
@@ -56,7 +55,9 @@ cat-cam video { object-fit: contain; }
 .view-tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
 .chip { min-width: 44px; height: 44px; padding: 0 10px; display: grid; place-items: center; border-radius: 99px; background: #13101ab8; font-size: .875rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .chip svg { width: 22px; height: 22px; }
-.chip[aria-pressed=true] { background: var(--amber); color: var(--deep); }
+.chip[aria-pressed=true], .chip.changed { background: var(--amber); color: var(--deep); }
+.light { height: 44px; display: grid; align-items: center; padding: 0 14px; border-radius: 99px; background: #13101ab8; }
+.light input { width: 130px; height: 44px; margin: 0; accent-color: var(--amber); cursor: pointer; }
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 
 /* Camera buttons, in reach of the thumb. */
@@ -169,17 +170,19 @@ dialog .toast { position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)
 
 /* Only the picture, with the buttons on top of it: full screen, or a phone held sideways. */
 .immersive { grid-template: "stage" minmax(0, 1fr) / minmax(0, 1fr); --left: env(safe-area-inset-left); --right: env(safe-area-inset-right); --bottom: env(safe-area-inset-bottom); background: #000; }
-.immersive .top, .immersive .panel { display: none; }
+.immersive .top h1, .immersive .quiet, .immersive .panel { display: none; }
+.immersive .top { grid-area: stage; z-index: 1; place-self: start; min-height: 0; padding: 16px 0 0 calc(16px + var(--left)); pointer-events: none; }
+.immersive .pill:not(.rec) { background: #13101ab8; }
 .immersive .stage { aspect-ratio: auto; max-height: none; background: #000; }
-.immersive .pills { top: 16px; left: calc(16px + var(--left)); }
 .immersive .view-tools { left: calc(14px + var(--left)); right: auto; bottom: calc(14px + var(--bottom)); }
 .immersive .dock { grid-area: stage; justify-self: end; z-index: 1; flex-direction: column; align-items: center; gap: 8px; padding: 12px calc(12px + var(--right)) 12px 40px; border: 0; background: linear-gradient(to left, #000000b3, transparent); }
 .immersive .tool { min-width: 0; color: var(--text); text-shadow: 0 1px 3px #000; }
 .immersive .tool > span { background: #13101ab8; }
 .immersive .shutter > span { background: none; }
 .immersive .toast { bottom: 24px; }
-.immersive .dock, .immersive .view-tools { transition: opacity .25s, visibility .25s; }
-.immersive.idle .dock, .immersive.idle .view-tools { opacity: 0; visibility: hidden; }
+.immersive .light { order: 1; } /* opens away from the edge, so the buttons stay in place */
+.immersive .dock, .immersive .view-tools, .immersive .top { transition: opacity .25s, visibility .25s; }
+.immersive.idle .dock, .immersive.idle .view-tools, .immersive.idle .top { opacity: 0; visibility: hidden; }
 .immersive.idle { cursor: none; }
 
 @media (prefers-reduced-motion: reduce) {

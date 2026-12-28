@@ -38,6 +38,10 @@
 <div id="app" class="app">
   <header class="top">
     <h1>Cat cam</h1>
+    <div class="pills">
+      <p id="live" class="pill" data-state="connecting" hidden><i></i><span>Connecting</span></p>
+      <p id="rec" class="pill rec" hidden><i></i><span></span></p>
+    </div>
     <button id="version" class="quiet" aria-haspopup="dialog" aria-label="What's new"></button>
   </header>
 
@@ -49,12 +53,9 @@
       <p id="off-text"></p>
     </div>
     <p id="status" class="status" role="status">Loading…</p>
-    <div class="pills">
-      <p id="live" class="pill" data-state="connecting" hidden><i></i><span>Connecting</span></p>
-      <p id="rec" class="pill rec" hidden><i></i><span></span></p>
-    </div>
     <div id="view-tools" class="view-tools" hidden>
-      <button id="bright" class="chip" aria-pressed="false" aria-label="Brighten a dark picture" aria-keyshortcuts="b" title="Brighten a dark picture (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bright"/></svg></button>
+      <span id="light-box" class="light" hidden><input id="light" type="range" min="0.2" max="1.8" step="0.1" value="1" aria-label="Brightness, from dark to light"></span>
+      <button id="bright" class="chip" aria-expanded="false" aria-controls="light-box" aria-label="Brightness" aria-keyshortcuts="b" title="Brightness (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bright"/></svg></button>
       <button id="pip" class="chip" aria-pressed="false" aria-label="Picture in picture" aria-keyshortcuts="i" title="Picture in picture (I)"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pip"/></svg></button>
       <button id="zoom" class="chip" aria-keyshortcuts="z" title="Zoom (Z). Arrow keys move the picture.">1×</button>
     </div>
